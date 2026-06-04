@@ -20,6 +20,7 @@ interface AuthContextType {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, username: string) => Promise<void>;
   signOut: () => Promise<void>;
+  changePassword: (newPassword: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -30,6 +31,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const t0 = performance.now();
     // Check for existing session
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session) {
@@ -41,6 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setAccessToken(session.access_token);
       }
       setLoading(false);
+      console.log(`[PERF] Auth check: ${Math.round(performance.now() - t0)}ms (${session ? 'session found' : 'no session'})`);
     });
 
     // Listen for auth changes
@@ -110,8 +113,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAccessToken(null);
   };
 
+  const changePassword = async (newPassword: string) => {
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) throw error;
+  };
+
   return (
-    <AuthContext.Provider value={{ user, accessToken, loading, signIn, signUp, signOut }}>
+    <AuthContext.Provider value={{ user, accessToken, loading, signIn, signUp, signOut, changePassword }}>
       {children}
     </AuthContext.Provider>
   );

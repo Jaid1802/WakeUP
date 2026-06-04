@@ -328,7 +328,8 @@ async function generateCoachPlanWithGemini(
   });
 
   if (!response.ok) {
-    throw new Error('Failed to fetch plan from edge function');
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.error || `Failed to fetch plan from edge function (HTTP ${response.status})`);
   }
 
   const parsed = await response.json();
@@ -439,6 +440,21 @@ export function AICoach({ onStartWorkout }: AICoachProps) {
 
   // Fetch data
   useEffect(() => {
+    // Check cache first for instant render
+    try {
+      const cachedProfile = localStorage.getItem('wakeup_profile_cache');
+      const cachedHistory = localStorage.getItem('wakeup_history_cache');
+      const cacheTs = localStorage.getItem('wakeup_cache_ts');
+      if (cachedProfile && cacheTs) {
+        const age = Date.now() - parseInt(cacheTs);
+        if (age < 5 * 60 * 1000) { // Valid for 5 minutes
+          setProfile(JSON.parse(cachedProfile));
+          setHistory(cachedHistory ? JSON.parse(cachedHistory) : []);
+          setLoading(false);
+        }
+      }
+    } catch (_) {}
+
     const fetchData = async () => {
       try {
         const [profileRes, historyRes] = await Promise.all([
@@ -520,7 +536,8 @@ export function AICoach({ onStartWorkout }: AICoachProps) {
       });
 
       if (!response.ok) {
-        throw new Error('Failed to reach AI system');
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || `Failed to reach AI system (HTTP ${response.status})`);
       }
 
       const data = await response.json();
@@ -530,9 +547,10 @@ export function AICoach({ onStartWorkout }: AICoachProps) {
       }
 
       setChatMessages(prev => [...prev, { role: 'model', content: data.text || "[SYSTEM ERROR] No response generated." }]);
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      setChatMessages(prev => [...prev, { role: 'model', content: "[SYSTEM FAILURE] Connection to core processing unit lost. Retrying... \n\n(Error reaching backend)" }]);
+      const errorMessage = err.message || "Unknown Error";
+      setChatMessages(prev => [...prev, { role: 'model', content: `[SYSTEM FAILURE] Connection to core processing unit lost. Details: ${errorMessage}` }]);
     } finally {
       setChatLoading(false);
     }
@@ -939,8 +957,8 @@ export function AICoach({ onStartWorkout }: AICoachProps) {
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Mana</span>
                     <div className="flex items-center gap-2">
-                      <Progress value={profile ? (profile.mana / profile.maxMana) * 100 : 0} className="w-20 h-2" />
-                      <span className="font-semibold text-foreground text-xs">{profile?.mana}/{profile?.maxMana}</span>
+                      <Progress value={profile ? (profile.calories / profile.maxCalories) * 100 : 0} className="w-20 h-2" />
+                      <span className="font-semibold text-foreground text-xs">{profile?.calories}/{profile?.maxCalories}</span>
                     </div>
                   </div>
                 </div>

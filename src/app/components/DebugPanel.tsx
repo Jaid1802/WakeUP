@@ -95,6 +95,22 @@ export function DebugPanel({ refreshKey }: { refreshKey: number }) {
         {debugData?.profile ? (
           <>
             <div className="flex justify-between border-b border-border/50 pb-1">
+              <span className="text-primary/70">Onboarding Completed</span>
+              <span className={debugData.profile.onboarded ? "text-green-400" : "text-red-400"}>
+                {String(debugData.profile.onboarded)}
+              </span>
+            </div>
+            <div className="flex justify-between border-b border-border/50 pb-1">
+              <span className="text-primary/70">Current Route</span>
+              <span className="text-cyan-400">{window.location.pathname}</span>
+            </div>
+            <div className="flex justify-between border-b border-border/50 pb-1">
+              <span className="text-primary/70">Current Screen</span>
+              <span className="text-cyan-400">
+                {debugData.profile.onboarded ? 'Dashboard (Onboarding Hidden)' : 'Awakening Assessment (Should be visible)'}
+              </span>
+            </div>
+            <div className="flex justify-between border-b border-border/50 pb-1">
               <span className="text-primary/70">Level</span>
               <span className="text-cyan-400">{debugData.profile.level}</span>
             </div>
