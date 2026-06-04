@@ -9,9 +9,9 @@ function AppContent() {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="text-center">
-          <div className="inline-block w-16 h-16 border-4 border-primary border-t-transparent rounded-full animate-spin mb-4"></div>
-          <p className="text-muted-foreground">Awakening the system...</p>
+        <div className="text-center flex flex-col items-center">
+          <img src="/logo.png" alt="WakeUP" className="w-32 h-32 object-contain animate-pulse drop-shadow-[0_0_15px_rgba(255,0,0,0.4)] mb-4" />
+          <p className="text-muted-foreground font-mono tracking-widest text-red-500 uppercase">Awakening the system...</p>
         </div>
       </div>
     );

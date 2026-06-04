@@ -3,6 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { projectId } from '../../../utils/supabase/info';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from './ui/accordion';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Slider } from './ui/slider';
@@ -13,6 +14,8 @@ import {
   EXERCISES,
   EQUIPMENT_INFO,
   MUSCLE_GROUP_INFO,
+  CATEGORY_INFO,
+  type DungeonType,
   filterExercises,
   type Exercise,
   type Equipment,
@@ -24,12 +27,14 @@ const DIFFICULTY_COLORS: Record<Difficulty, string> = {
   beginner: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
   intermediate: 'bg-amber-500/20 text-amber-400 border-amber-500/30',
   advanced: 'bg-red-500/20 text-red-400 border-red-500/30',
+  elite: 'bg-purple-500/20 text-purple-400 border-purple-500/30',
 };
 
 const DIFFICULTY_LABELS: Record<Difficulty, string> = {
   beginner: '★',
   intermediate: '★★',
   advanced: '★★★',
+  elite: '★★★★',
 };
 
 export function WorkoutLogger({ onWorkoutComplete }: { onWorkoutComplete?: () => void }) {
@@ -38,9 +43,12 @@ export function WorkoutLogger({ onWorkoutComplete }: { onWorkoutComplete?: () =>
   // Exercise selection state
   const [selectedExercise, setSelectedExercise] = useState<Exercise | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedEquipment, setSelectedEquipment] = useState<Equipment[]>([]);
-  const [selectedMuscles, setSelectedMuscles] = useState<MuscleGroup[]>([]);
-  const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty[]>([]);
+  const [homeOnly, setHomeOnly] = useState(false);
+  const [noEquipment, setNoEquipment] = useState(false);
+  const [bandsOnly, setBandsOnly] = useState(false);
+  const [pullupBar, setPullupBar] = useState(false);
+  const [ringsRequired, setRingsRequired] = useState(false);
+  const [gymRequired, setGymRequired] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [showInstructions, setShowInstructions] = useState(false);
   
@@ -54,53 +62,53 @@ export function WorkoutLogger({ onWorkoutComplete }: { onWorkoutComplete?: () =>
   // Filter exercises
   const filteredExercises = useMemo(() => {
     return filterExercises({
-      equipment: selectedEquipment.length > 0 ? selectedEquipment : undefined,
-      muscles: selectedMuscles.length > 0 ? selectedMuscles : undefined,
-      difficulty: selectedDifficulty.length > 0 ? selectedDifficulty : undefined,
+      homeOnly,
+      noEquipment,
+      bandsOnly,
+      pullupBar,
+      ringsRequired,
+      gymRequired,
       search: searchQuery || undefined,
     });
-  }, [searchQuery, selectedEquipment, selectedMuscles, selectedDifficulty]);
+  }, [searchQuery, homeOnly, noEquipment, bandsOnly, pullupBar, ringsRequired, gymRequired]);
 
-  const activeFilterCount = selectedEquipment.length + selectedMuscles.length + selectedDifficulty.length;
+  // Group exercises by category
+  const groupedExercises = useMemo(() => {
+    const groups: Partial<Record<DungeonType, Exercise[]>> = {};
+    filteredExercises.forEach(ex => {
+      if (!groups[ex.category]) groups[ex.category] = [];
+      groups[ex.category].push(ex);
+    });
+    // Sort categories by predefined order
+    const orderedKeys = Object.keys(CATEGORY_INFO) as DungeonType[];
+    return orderedKeys
+      .filter(key => groups[key] && groups[key].length > 0)
+      .map(key => ({ category: key, exercises: groups[key]! }));
+  }, [filteredExercises]);
 
-  const toggleEquipment = (eq: Equipment) => {
-    setSelectedEquipment(prev =>
-      prev.includes(eq) ? prev.filter(e => e !== eq) : [...prev, eq]
-    );
-  };
-
-  const toggleMuscle = (m: MuscleGroup) => {
-    setSelectedMuscles(prev =>
-      prev.includes(m) ? prev.filter(x => x !== m) : [...prev, m]
-    );
-  };
-
-  const toggleDifficulty = (d: Difficulty) => {
-    setSelectedDifficulty(prev =>
-      prev.includes(d) ? prev.filter(x => x !== d) : [...prev, d]
-    );
-  };
+  const activeFilterCount = (homeOnly ? 1 : 0) + (noEquipment ? 1 : 0) + (bandsOnly ? 1 : 0) + (pullupBar ? 1 : 0) + (ringsRequired ? 1 : 0) + (gymRequired ? 1 : 0);
 
   const clearFilters = () => {
-    setSelectedEquipment([]);
-    setSelectedMuscles([]);
-    setSelectedDifficulty([]);
+    setHomeOnly(false);
+    setNoEquipment(false);
+    setBandsOnly(false);
+    setPullupBar(false);
+    setRingsRequired(false);
+    setGymRequired(false);
     setSearchQuery('');
   };
 
-  const calculateEstimatedXP = () => {
-    if (!selectedExercise || !reps || !sets || !duration) return 0;
+  const calculateCalorieCost = () => {
+    if (!selectedExercise || !duration) return 0;
     return Math.floor(
-      selectedExercise.baseXP *
-      parseInt(reps) *
-      parseInt(sets) *
-      (parseInt(duration) / 60) *
-      intensity[0]
+      selectedExercise.caloriesPerMinute * parseInt(duration) * intensity[0]
     );
   };
 
-  const calculateManaCost = () => {
-    return Math.floor(calculateEstimatedXP() * 0.5);
+  const calculateEstimatedXP = () => {
+    if (!selectedExercise) return 0;
+    const calories = calculateCalorieCost();
+    return Math.floor(calories * selectedExercise.xpMultiplier);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -128,7 +136,7 @@ export function WorkoutLogger({ onWorkoutComplete }: { onWorkoutComplete?: () =>
 
       if (!response.ok) {
         toast.error(data.error || 'Failed to log workout', {
-          description: data.required ? `You need ${data.required} mana (you have ${data.current})` : undefined
+          description: data.required ? `You need ${data.required} calories (you have ${data.current})` : undefined
         });
       } else {
         confetti({
@@ -144,7 +152,7 @@ export function WorkoutLogger({ onWorkoutComplete }: { onWorkoutComplete?: () =>
           });
         } else {
           toast.success(`Workout Complete! +${data.xpGained} XP`, {
-            description: `-${data.manaCost} Mana`
+            description: `-${data.calorieCost} Calories`
           });
         }
 
@@ -165,7 +173,7 @@ export function WorkoutLogger({ onWorkoutComplete }: { onWorkoutComplete?: () =>
   };
 
   const estimatedXP = calculateEstimatedXP();
-  const estimatedManaCost = calculateManaCost();
+  const estimatedManaCost = calculateCalorieCost();
 
   // ─── EXERCISE FORM VIEW ───────────────────────────────────────────
   if (selectedExercise) {
@@ -248,7 +256,7 @@ export function WorkoutLogger({ onWorkoutComplete }: { onWorkoutComplete?: () =>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="reps">Reps</Label>
                 <Input
@@ -306,7 +314,7 @@ export function WorkoutLogger({ onWorkoutComplete }: { onWorkoutComplete?: () =>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 p-4 rounded-lg bg-background/50 border border-border/50">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-lg bg-background/50 border border-border/50">
               <div className="flex items-center gap-2">
                 <TrendingUp className="w-5 h-5 text-purple-400" />
                 <div>
@@ -339,7 +347,7 @@ export function WorkoutLogger({ onWorkoutComplete }: { onWorkoutComplete?: () =>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2">
           <Dumbbell className="w-6 h-6 text-orange-500" />
-          Log Workout
+          Log Dungeon Run
         </CardTitle>
         <CardDescription>Choose an exercise to begin your training</CardDescription>
       </CardHeader>
@@ -381,89 +389,73 @@ export function WorkoutLogger({ onWorkoutComplete }: { onWorkoutComplete?: () =>
           </div>
         </div>
 
-        {/* Filters Panel */}
+                {/* Filters Panel */}
         {showFilters && (
-          <div className="space-y-3 p-3 rounded-lg bg-background/50 border border-border/50 animate-in slide-in-from-top-2 duration-200">
-            {/* Equipment Filter */}
+          <div className="space-y-3 p-3 mb-4 rounded-lg bg-background/50 border border-border/50 animate-in slide-in-from-top-2 duration-200">
             <div>
-              <p className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1.5">
-                <Target className="w-3 h-3" /> Equipment
-              </p>
+              <Label className="text-xs text-muted-foreground mb-2 block">Location</Label>
               <div className="flex flex-wrap gap-1.5">
-                {(Object.entries(EQUIPMENT_INFO) as [Equipment, { label: string; emoji: string }][]).map(([key, info]) => (
-                  <button
-                    key={key}
-                    onClick={() => toggleEquipment(key)}
-                    className={`text-xs px-2.5 py-1.5 rounded-full border transition-all duration-150 ${
-                      selectedEquipment.includes(key)
-                        ? 'bg-primary/20 text-primary border-primary/40 shadow-sm shadow-primary/10'
-                        : 'bg-card hover:bg-muted border-border/50 text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {info.emoji} {info.label}
-                  </button>
-                ))}
+                <button
+                  onClick={() => setHomeOnly(!homeOnly)}
+                  className={`text-[11px] px-2.5 py-1.5 rounded-full border transition-all ${
+                    homeOnly ? 'bg-primary/20 text-primary border-primary/40 shadow-sm' : 'bg-card hover:bg-muted border-border/50 text-muted-foreground'
+                  }`}
+                >
+                  ✓ Home Only
+                </button>
+                <button
+                  onClick={() => setGymRequired(!gymRequired)}
+                  className={`text-[11px] px-2.5 py-1.5 rounded-full border transition-all ${
+                    gymRequired ? 'bg-primary/20 text-primary border-primary/40 shadow-sm' : 'bg-card hover:bg-muted border-border/50 text-muted-foreground'
+                  }`}
+                >
+                  ✓ Gym Required
+                </button>
               </div>
             </div>
 
-            {/* Muscle Group Filter */}
             <div>
-              <p className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1.5">
-                <Zap className="w-3 h-3" /> Muscle Group
-              </p>
+              <Label className="text-xs text-muted-foreground mb-2 block">Equipment Constraints</Label>
               <div className="flex flex-wrap gap-1.5">
-                {(Object.entries(MUSCLE_GROUP_INFO) as [MuscleGroup, { label: string; color: string }][]).map(([key, info]) => (
-                  <button
-                    key={key}
-                    onClick={() => toggleMuscle(key)}
-                    className={`text-xs px-2.5 py-1.5 rounded-full border transition-all duration-150 ${
-                      selectedMuscles.includes(key)
-                        ? 'shadow-sm'
-                        : 'bg-card hover:bg-muted border-border/50 text-muted-foreground hover:text-foreground'
-                    }`}
-                    style={
-                      selectedMuscles.includes(key)
-                        ? {
-                            backgroundColor: `${info.color}22`,
-                            color: info.color,
-                            borderColor: `${info.color}44`,
-                            boxShadow: `0 0 6px ${info.color}22`,
-                          }
-                        : undefined
-                    }
-                  >
-                    {info.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Difficulty Filter */}
-            <div>
-              <p className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1.5">
-                <Star className="w-3 h-3" /> Difficulty
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {(['beginner', 'intermediate', 'advanced'] as Difficulty[]).map(d => (
-                  <button
-                    key={d}
-                    onClick={() => toggleDifficulty(d)}
-                    className={`text-xs px-2.5 py-1.5 rounded-full border transition-all duration-150 capitalize ${
-                      selectedDifficulty.includes(d)
-                        ? DIFFICULTY_COLORS[d]
-                        : 'bg-card hover:bg-muted border-border/50 text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {DIFFICULTY_LABELS[d]} {d}
-                  </button>
-                ))}
+                <button
+                  onClick={() => setNoEquipment(!noEquipment)}
+                  className={`text-[11px] px-2.5 py-1.5 rounded-full border transition-all ${
+                    noEquipment ? 'bg-primary/20 text-primary border-primary/40 shadow-sm' : 'bg-card hover:bg-muted border-border/50 text-muted-foreground'
+                  }`}
+                >
+                  ✓ No Equipment
+                </button>
+                <button
+                  onClick={() => setBandsOnly(!bandsOnly)}
+                  className={`text-[11px] px-2.5 py-1.5 rounded-full border transition-all ${
+                    bandsOnly ? 'bg-primary/20 text-primary border-primary/40 shadow-sm' : 'bg-card hover:bg-muted border-border/50 text-muted-foreground'
+                  }`}
+                >
+                  ✓ Resistance Bands
+                </button>
+                <button
+                  onClick={() => setPullupBar(!pullupBar)}
+                  className={`text-[11px] px-2.5 py-1.5 rounded-full border transition-all ${
+                    pullupBar ? 'bg-primary/20 text-primary border-primary/40 shadow-sm' : 'bg-card hover:bg-muted border-border/50 text-muted-foreground'
+                  }`}
+                >
+                  ✓ Pull-Up Bar Required
+                </button>
+                <button
+                  onClick={() => setRingsRequired(!ringsRequired)}
+                  className={`text-[11px] px-2.5 py-1.5 rounded-full border transition-all ${
+                    ringsRequired ? 'bg-primary/20 text-primary border-primary/40 shadow-sm' : 'bg-card hover:bg-muted border-border/50 text-muted-foreground'
+                  }`}
+                >
+                  ✓ Rings Required
+                </button>
               </div>
             </div>
 
             {activeFilterCount > 0 && (
               <button
                 onClick={clearFilters}
-                className="text-xs text-muted-foreground hover:text-foreground transition-colors underline"
+                className="text-xs text-muted-foreground hover:text-foreground transition-colors underline mt-2"
               >
                 Clear all filters
               </button>
@@ -478,8 +470,8 @@ export function WorkoutLogger({ onWorkoutComplete }: { onWorkoutComplete?: () =>
           </p>
         </div>
 
-        {/* Exercise List */}
-        <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1 custom-scrollbar">
+                {/* Exercise List */}
+        <div className="space-y-4 max-h-[420px] overflow-y-auto pr-2 custom-scrollbar">
           {filteredExercises.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
               <Dumbbell className="w-10 h-10 mx-auto mb-2 opacity-30" />
@@ -492,47 +484,70 @@ export function WorkoutLogger({ onWorkoutComplete }: { onWorkoutComplete?: () =>
               </button>
             </div>
           ) : (
-            filteredExercises.map(exercise => (
-              <button
-                key={exercise.id}
-                onClick={() => setSelectedExercise(exercise)}
-                className="w-full text-left p-3 rounded-lg border border-border/50 bg-card/50 hover:bg-card hover:border-primary/30 hover:shadow-md hover:shadow-primary/5 transition-all duration-200 group"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="font-medium text-sm group-hover:text-primary transition-colors truncate">
-                        {exercise.name}
-                      </span>
-                      <span className={`text-[10px] px-1.5 py-0.5 rounded border shrink-0 ${DIFFICULTY_COLORS[exercise.difficulty]}`}>
-                        {DIFFICULTY_LABELS[exercise.difficulty]}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[11px] text-muted-foreground">
-                        {EQUIPMENT_INFO[exercise.equipment].emoji} {EQUIPMENT_INFO[exercise.equipment].label}
-                      </span>
-                      <span className="text-[11px] text-muted-foreground">•</span>
-                      {exercise.primaryMuscles.slice(0, 3).map(m => (
-                        <span
-                          key={m}
-                          className="text-[10px] px-1.5 py-0.5 rounded-full"
-                          style={{
-                            backgroundColor: `${MUSCLE_GROUP_INFO[m].color}18`,
-                            color: MUSCLE_GROUP_INFO[m].color,
-                          }}
-                        >
-                          {MUSCLE_GROUP_INFO[m].label}
+            <Accordion type="multiple" className="w-full">
+              {groupedExercises.map(({ category, exercises }) => {
+                const info = CATEGORY_INFO[category];
+                return (
+                  <AccordionItem value={category} key={category} className="border-border/50 bg-card/30 rounded-lg mb-2 overflow-hidden px-1">
+                    <AccordionTrigger className="hover:no-underline py-3 px-3 rounded-md hover:bg-card/50 transition-colors">
+                      <div className="flex items-center gap-3 text-left">
+                        <div 
+                          className="w-2 h-2 rounded-full" 
+                          style={{ backgroundColor: info?.color || '#ef4444' }} 
+                        />
+                        <span className="font-semibold">{info?.label || category}</span>
+                        <span className="text-xs text-muted-foreground bg-background/50 px-2 py-0.5 rounded-full">
+                          {exercises.length}
                         </span>
+                      </div>
+                    </AccordionTrigger>
+                    <AccordionContent className="px-1 pt-1 pb-3 space-y-2">
+                      {exercises.map(exercise => (
+                        <button
+                          key={exercise.id}
+                          onClick={() => setSelectedExercise(exercise)}
+                          className="w-full text-left p-3 rounded-lg border border-border/50 bg-card/50 hover:bg-card hover:border-primary/30 hover:shadow-md hover:shadow-primary/5 transition-all duration-200 group"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2 mb-1">
+                                <span className="font-medium text-sm group-hover:text-primary transition-colors truncate">
+                                  {exercise.name}
+                                </span>
+                                <span className={`text-[10px] px-1.5 py-0.5 rounded border shrink-0 ${DIFFICULTY_COLORS[exercise.difficulty]}`}>
+                                  {DIFFICULTY_LABELS[exercise.difficulty]}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-[11px] text-muted-foreground">
+                                  {EQUIPMENT_INFO[exercise.equipment].emoji} {EQUIPMENT_INFO[exercise.equipment].label}
+                                </span>
+                                <span className="text-[11px] text-muted-foreground">•</span>
+                                {exercise.primaryMuscles.slice(0, 3).map(m => (
+                                  <span
+                                    key={m}
+                                    className="text-[10px] px-1.5 py-0.5 rounded-full"
+                                    style={{
+                                      backgroundColor: `${MUSCLE_GROUP_INFO[m].color}18`,
+                                      color: MUSCLE_GROUP_INFO[m].color,
+                                    }}
+                                  >
+                                    {MUSCLE_GROUP_INFO[m].label}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <span className="text-xs font-bold text-purple-400">+{exercise.baseXP} XP</span>
+                            </div>
+                          </div>
+                        </button>
                       ))}
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <span className="text-xs font-bold text-purple-400">+{exercise.baseXP} XP</span>
-                  </div>
-                </div>
-              </button>
-            ))
+                    </AccordionContent>
+                  </AccordionItem>
+                );
+              })}
+            </Accordion>
           )}
         </div>
       </CardContent>

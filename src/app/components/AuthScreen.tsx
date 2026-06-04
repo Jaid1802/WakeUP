@@ -42,14 +42,8 @@ export function AuthScreen() {
   return (
     <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-background via-background to-purple-950/20">
       <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-primary/10 rounded-xl mb-4 border border-primary/30">
-            <Zap className="w-8 h-8 text-primary" />
-          </div>
-          <h1 className="text-4xl font-bold bg-gradient-to-r from-primary via-secondary to-accent bg-clip-text text-transparent">
-            WakeUP
-          </h1>
-          <p className="text-muted-foreground mt-2">Awaken your potential</p>
+        <div className="text-center mb-8 flex flex-col items-center">
+          <img src="/logo.png" alt="WakeUP" className="w-48 h-auto object-contain drop-shadow-[0_0_15px_rgba(255,0,0,0.4)]" />
         </div>
 
         <Card className="border-border/50 backdrop-blur-sm bg-card/50">
@@ -58,7 +52,7 @@ export function AuthScreen() {
             <CardDescription>Sign in or create your account to begin your journey</CardDescription>
           </CardHeader>
           <CardContent>
-            <Tabs defaultValue="signin" className="w-full">
+            <Tabs defaultValue="signin" className="w-full" onValueChange={() => setError('')}>
               <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="signin">Sign In</TabsTrigger>
                 <TabsTrigger value="signup">Sign Up</TabsTrigger>
