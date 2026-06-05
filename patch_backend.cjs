@@ -169,12 +169,7 @@ content = content.replace(
   /const app = new Hono\(\);/,
   `const app = new Hono();
 async function getWorkoutHistory(userId: string) {
-  const keys = await kv.list(\`workout:\$\{userId\}:\`);
-  const workouts = [];
-  for (const key of keys) {
-    workouts.push(await kv.get(key));
-  }
-  return workouts;
+  return await kv.getByPrefix(\`workout:\$\{userId\}:\`);
 }`
 );
 
